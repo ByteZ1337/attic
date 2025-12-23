@@ -20,6 +20,7 @@ pub mod config;
 pub mod database;
 pub mod error;
 pub mod gc;
+pub mod io;
 mod middleware;
 mod narinfo;
 pub mod nix_manifest;
@@ -37,6 +38,7 @@ use axum::{
     extract::Extension,
     http::{Uri, uri::Scheme},
 };
+use dashmap::DashMap;
 use sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DatabaseConnectionType, query::Statement,
 };
@@ -54,6 +56,9 @@ use database::migration::{Migrator, MigratorTrait};
 use error::{ErrorKind, ServerError, ServerResult};
 use middleware::{init_request_state, restrict_host, set_visibility_header};
 use storage::{LocalBackend, S3Backend, StorageBackendImpl};
+use uuid::Uuid;
+
+use crate::io::ActiveUploadSession;
 
 type State = Arc<StateInner>;
 type RequestState = Arc<RequestStateInner>;
@@ -69,6 +74,9 @@ pub struct StateInner {
 
     /// Handle to the storage backend.
     storage: OnceCell<Arc<StorageBackendImpl>>,
+
+    /// Ongoing upload sessions.
+    pub uploads: DashMap<Uuid, ActiveUploadSession>,
 }
 
 /// Request state.
@@ -102,6 +110,7 @@ impl StateInner {
             config,
             database: OnceCell::new(),
             storage: OnceCell::new(),
+            uploads: DashMap::new(),
         })
     }
 
